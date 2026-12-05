@@ -1,0 +1,8 @@
+<Solution>
+  <Configurations>
+    <Platform Name="x64" />
+    <Platform Name="x86" />
+  </Configurations>
+  <Project Path="compiler/compiler.vcxproj" Id="84eca608-5744-4eec-9909-5b68d2367eed" />
+  <Project Path="compiler/Scanner.Tests/Scanner.Tests.vcxproj" Id="73a391b5-01ec-4a9f-a0d5-ecbd5c7374dd" />
+</Solution>
