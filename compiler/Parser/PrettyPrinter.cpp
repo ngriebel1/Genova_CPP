@@ -243,9 +243,50 @@ TreeLayout layout(const Stmt& statement)
 			return layoutNode("ReturnStatement", { layout(*node.expression) });
 		}
 		else if constexpr (std::is_same_v<Node, IfStmt>)
-			return layoutNode("IfStatement", {});
+		{
+			std::vector<TreeLayout> children;
+			children.push_back(layoutNode("Condition", { layoutChild(node.condition) }));
+			children.push_back(layoutNode("Then", { layoutChild(node.thenBody) }));
+			if (node.elseBody)
+				children.push_back(layoutNode("Else", { layoutChild(node.elseBody) }));
+			return layoutNode("IfStatement", children);
+		}
+		else if constexpr (std::is_same_v<Node, WhileStmt>)
+		{
+			return layoutNode("WhileStatement", {
+				layoutNode("Condition", { layoutChild(node.condition) }),
+				layoutNode("Body", { layoutChild(node.loopBody) })
+			});
+		}
+		else if constexpr (std::is_same_v<Node, ForStmt>)
+		{
+			TreeLayout initializer = std::visit([](const auto& value) -> TreeLayout
+			{
+				using Initializer = std::decay_t<decltype(value)>;
+				if constexpr (std::is_same_v<Initializer, std::monostate>)
+					return layoutNode("Initializer: none", {});
+				else if constexpr (std::is_same_v<Initializer, ExprPtr>)
+					return layoutNode("Initializer", { layoutChild(value) });
+				else
+					return layoutNode("Initializer", {
+						layoutNode("VariableDeclarationStatement", {})
+					});
+			}, node.initializer);
+
+			return layoutNode("ForStatement", {
+				std::move(initializer),
+				layoutNode("Condition", { layoutChild(node.condition) }),
+				layoutNode("Action", { layoutChild(node.action) }),
+				layoutNode("Body", { layoutChild(node.loopBody) })
+			});
+		}
 		else if constexpr (std::is_same_v<Node, AssignmentStmt>)
-			return layoutNode("AssignmentStatement", {});
+			return layoutNode("AssignmentStatement", {
+				layoutNode(std::string(node.assignment.assignOp.getLexeme()), {
+					layoutChild(node.assignment.target),
+					layoutChild(node.assignment.expression)
+				})
+			});
 		else if constexpr (std::is_same_v<Node, VariableDeclarationStmt>)
 			return layoutNode("VariableDeclarationStatement", {});
 		else

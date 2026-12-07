@@ -13,17 +13,23 @@ using StmtPtr = std::unique_ptr<Stmt>;
 
 struct IfStmt
 {
-	// TODO: Implement If Statement
+	ExprPtr condition;
+	StmtPtr thenBody;
+	StmtPtr elseBody;
 };
 
-// CURRENT
+struct WhileStmt
+{
+	ExprPtr condition;
+	StmtPtr loopBody;
+};
+
 struct ReturnStmt
 {
 	// Return expression
 	ExprPtr expression;
 };
 
-// COMPLETE (Remove me when completed 100%)
 struct BlockStmt
 {
 	std::vector<StmtPtr> stmtList;
@@ -44,10 +50,31 @@ struct FunctionDeclarationStmt
 	// Todo: Implement function declaration statement
 };
 
+// Variant used to determine initializer type of for statement
+// (No initializer, Expression initializer, or Statement initializer)
+using ForInitializer = std::variant<
+	std::monostate,			// for (; ...)
+	ExprPtr,				// for (x = 3; ...)
+	VariableDeclarationStmt	// for (int x = 3; ...)
+>;
+
+struct ForStmt
+{
+	// Condition
+	ForInitializer initializer;
+	ExprPtr condition;
+	ExprPtr action;
+
+	// Body
+	StmtPtr loopBody;
+};
+
 struct Stmt
 {
 	std::variant<
 		IfStmt,
+		WhileStmt,
+		ForStmt,
 		ReturnStmt,
 		BlockStmt,
 		AssignmentStmt,

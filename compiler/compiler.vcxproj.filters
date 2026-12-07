@@ -21,6 +21,12 @@
     <Filter Include="Header Files\Parser">
       <UniqueIdentifier>{55d26db8-8dc6-4195-a6ef-e43028a980cc}</UniqueIdentifier>
     </Filter>
+    <Filter Include="Source Files\Semantics">
+      <UniqueIdentifier>{934c594b-fdb2-49c5-b015-34c4211f64c2}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Header Files\Semantics">
+      <UniqueIdentifier>{1183c14d-73fd-4f66-9c55-3382a26e9bd7}</UniqueIdentifier>
+    </Filter>
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="Scanner\Scanner.cpp">
@@ -49,6 +55,9 @@
     </ClCompile>
     <ClCompile Include="Parser\PrettyPrinter.cpp">
       <Filter>Source Files\Parser</Filter>
+    </ClCompile>
+    <ClCompile Include="Semantics\Scope.cpp">
+      <Filter>Source Files\Semantics</Filter>
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
@@ -84,6 +93,9 @@
     </ClInclude>
     <ClInclude Include="Parser\PrettyPrinter.h">
       <Filter>Header Files\Parser</Filter>
+    </ClInclude>
+    <ClInclude Include="Semantics\Scope.h">
+      <Filter>Header Files\Semantics</Filter>
     </ClInclude>
   </ItemGroup>
   <ItemGroup>

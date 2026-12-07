@@ -40,6 +40,12 @@ class Parser
 	[[nodiscard]] StmtPtr parseBlockStmt();
 	[[nodiscard]] StmtPtr parseReturnStmt();
 	[[nodiscard]] StmtPtr parseAssignmentStmt();
+	[[nodiscard]] StmtPtr parseIfStmt();
+	[[nodiscard]] StmtPtr parseWhileStmt();
+	[[nodiscard]] StmtPtr parseDeclarationStmt();
+	[[nodiscard]] VariableDeclarationStmt parseVariableDeclarationStmt();
+	[[nodiscard]] FunctionDeclarationStmt parseFunctionDeclarationStmt();
+	[[nodiscard]] StmtPtr parseForStmt();
 
 	// Statement parser
 	[[nodiscard]] StmtPtr parseStatement();

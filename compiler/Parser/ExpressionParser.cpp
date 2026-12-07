@@ -33,8 +33,13 @@ ExprPtr Parser::assignment()
 		// Get our assignment operator
 		Token assignOp = stream.previous();
 		
-		// Check lhs->node is an instance of VariableExpr (returns boolean)
-		if (std::holds_alternative<VariableExpr>(lhs->node))
+		const bool isVariable = std::holds_alternative<VariableExpr>(lhs->node);
+		const UnaryExpr* unary = std::get_if<UnaryExpr>(&lhs->node);
+		const bool isDereference = unary != nullptr
+			&& unary->fixity == UnaryFixity::PREFIX
+			&& unary->unaryOp.getType() == Token::TokenType::STAR;
+
+		if (isVariable || isDereference)
 		{
 			// Add the assignment onto the tree
 			return std::make_unique<Expr>(

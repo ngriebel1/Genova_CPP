@@ -149,6 +149,7 @@
     <ClCompile Include="Scanner\SourceReader.cpp" />
     <ClCompile Include="Parser\Parser.cpp" />
     <ClCompile Include="Parser\ExpressionParser.cpp" />
+    <ClCompile Include="Semantics\Scope.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="Parser\Parser.h" />
@@ -162,6 +163,7 @@
     <ClInclude Include="Scanner\Token.h" />
     <ClInclude Include="Parser\ParserException.h" />
     <ClInclude Include="Parser\Expr.h" />
+    <ClInclude Include="Semantics\Scope.h" />
   </ItemGroup>
   <ItemGroup>
     <None Include="..\..\..\..\OneDrive\Desktop\compiler\documentation\genovaEBNF_Grammar.rtf" />
