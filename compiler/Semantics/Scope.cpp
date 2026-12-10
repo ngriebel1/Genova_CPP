@@ -1,7 +1,11 @@
 #include "Scope.h"
 
 #include <string_view>
+#include <cstdint>
+#include <string>
 #include <type_traits>
+#include "..\Scanner\Token.h"
+#include "..\Parser\Stmt.h"
 
 namespace
 {
@@ -42,15 +46,15 @@ namespace
 	void hashType(std::uint64_t& hash, const Type& type)
 	{
 		using TokenValue = std::underlying_type_t<Token::TokenType>;
-		const auto tokenType = static_cast<TokenValue>(type.type);
+		const auto tokenType = static_cast<TokenValue>(type.type.getType());
 
 		hashU64(hash, static_cast<std::uint64_t>(tokenType));
 		hashU64(hash, static_cast<std::uint64_t>(type.ptrDepth));
 		hashU64(hash, static_cast<std::uint64_t>(type.modifiers.size()));
 
-		for (Token::TokenType modifier : type.modifiers)
+		for (const Token& modifier : type.modifiers)
 		{
-			const auto modifierValue = static_cast<TokenValue>(modifier);
+			const auto modifierValue = static_cast<TokenValue>(modifier.getType());
 			hashU64(hash, static_cast<std::uint64_t>(modifierValue));
 		}
 	}
@@ -72,12 +76,11 @@ std::uint64_t hashFunctionSignature(const Function& function)
 }
 
 /// @brief Adds a variable to this scope if its name is not already declared here.
-/// @param VARIABLE The variable declaration to add.
+/// @param VARIABLE The variable to move into the scope on successful insertion.
 /// @return `true` if the variable was added; `false` if this scope already contains that name.
-bool Scope::declare( const Variable& VARIABLE )
+bool Scope::declare( Variable&& VARIABLE )
 {
-	// Attempt to add VARIABLE to the variable map
-	return variables.try_emplace( VARIABLE.name, VARIABLE ).second;
+	return variables.try_emplace( VARIABLE.name, std::move( VARIABLE ) ).second;
 }
 
 /// @brief Finds a variable declared in this scope only.<br>

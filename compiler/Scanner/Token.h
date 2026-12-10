@@ -24,6 +24,7 @@ public:
 	enum class TokenType {
 		// --- Control & Special ---
 		EOFSYMBOL, INVALID, ERROR, EOL,
+		CARET_CARET,
 
 		// --- Keywords ---
 		IF, ELSE, WHILE, FOR, DO,
@@ -34,6 +35,7 @@ public:
 		AUTO, INCLUDE, TRUE, FALSE,
 		TYPEOF, INSTANCEOF, THIS,
 		PUBLIC, PRIVATE, PROTECTED,
+		SWITCH, CASE, DEFAULT, YIELD,
 
 		// --- Type names ---
 		OBJECT, INT, FLOAT, DOUBLE,
@@ -140,6 +142,11 @@ public:
 		{"public",     TokenType::PUBLIC},
 		{"private",    TokenType::PRIVATE},
 		{"protected",  TokenType::PROTECTED},
+		{"switch",     TokenType::SWITCH},
+		{"case",       TokenType::CASE},
+		{"default",    TokenType::DEFAULT},
+		{"yield",      TokenType::YIELD},
+
 
 		// Type names
 		{"object",     TokenType::OBJECT},
@@ -155,16 +162,17 @@ public:
 		{"long",       TokenType::LONG},
 	};
 
-	constexpr std::string_view typeToString( TokenType type ) const
+	static constexpr std::string_view typeToString( const TokenType type )
 	{
 		switch (type)
 		{
-			// Control and special
+				// Control and special
 			case TokenType::EOFSYMBOL:      return "EOFSYMBOL";
 			case TokenType::INVALID:        return "INVALID";
 			case TokenType::ERROR:          return "ERROR";
 			case TokenType::EOL:            return "EOL";
-
+			case TokenType::CARET_CARET:	return "CARET_CARET";
+				
 				// Keywords
 			case TokenType::IF:             return "IF";
 			case TokenType::ELSE:           return "ELSE";
@@ -195,6 +203,12 @@ public:
 			case TokenType::PUBLIC:         return "PUBLIC";
 			case TokenType::PRIVATE:        return "PRIVATE";
 			case TokenType::PROTECTED:      return "PROTECTED";
+
+				// Switch Keywords
+			case TokenType::SWITCH:			return "SWITCH";
+			case TokenType::CASE:			return "CASE";
+			case TokenType::DEFAULT:		return "DEFAULT";
+			case TokenType::YIELD:			return "YIELD";
 
 				// Type names
 			case TokenType::OBJECT:         return "OBJECT";
@@ -281,6 +295,7 @@ public:
 		return "UNKNOWN";
 	}
 
+	// Variant definition for literal values
 	using LiteralValue = std::variant<
 		std::monostate,
 		char, int, long,
@@ -306,7 +321,7 @@ public:
 		}
 	}
 
-	std::string toString() const
+	[[nodiscard]] std::string toString() const
 	{
 		return "[TYPE: " + std::string( typeToString( type ) )
 			+ " - LOCATION: Line " + std::to_string( at.getLine() )

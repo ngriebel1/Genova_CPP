@@ -2,6 +2,7 @@
 #include <memory>
 #include <utility>
 #include <string>
+#include <vector>
 
 #include "Parser.h"
 #include "TokenStream.h"
@@ -356,6 +357,98 @@ ExprPtr Parser::unary()
 	return operand;
 }
 
+// Switch Expression related methods
+CaseArm Parser::parseCase()
+{
+	if (stream.match(Token::TokenType::CASE))
+	{
+		// Get the case label
+		ExprPtr LABEL = parseExpression();
+
+		// Verify correct syntax (=> exists)
+		if (stream.match(Token::TokenType::ARROW_EQUAL))
+		{
+			// Fallthrough operator '^^'
+			if (stream.match(Token::TokenType::CARET_CARET))
+			{
+				// TODO: Figure out how we're going to implement the fallthrough operator
+				//			It seems like it may be a little more complex than expected
+			}
+
+			// Case block
+			else if (stream.match(Token::TokenType::LEFT_BRACE))
+			{
+				// Get our starting brace for exception diagnostics
+				const Token &start = stream.previous();
+
+				std::vector<StmtPtr> STATEMENTS {};
+
+				while (!stream.isAtEnd())
+				{
+					if (stream.match( Token::TokenType::RIGHT_BRACE ))
+					{
+						return CaseArm {
+							.label = std::move( LABEL ),
+							.body = CaseBlock {
+									.statements = std::move( STATEMENTS )
+							}
+						};
+					}
+
+					// Get a statement, put it in the vector
+					STATEMENTS.push_back( parseStatement() );
+				}
+
+				throw ParserException(
+					"Missing closing brace in case block starting at",
+					getSource(),
+					start
+				);
+			}
+
+			// Single expression case
+			else
+			{
+				// Parse the body expression
+				ExprPtr BODY = parseExpression();
+
+				// Require a terminating semicolon
+				if (stream.match(Token::TokenType::SEMICOLON))
+				{
+					return CaseArm {
+						.label = std::move( LABEL ),
+						.body = std::move( BODY )
+					};
+				}
+
+				// Missing required semicolon
+				throw ParserException(
+					"Expected ';' after case body, got '" + std::string( stream.peek().getLexeme() ) + "' at",
+					getSource(),
+					stream.peek()
+				);
+			}
+		}
+
+		// Missing equal arrow
+		throw ParserException(
+			"Expected '=>', but got '" + std::string(stream.peek().getLexeme()) + "' at",
+			getSource(),
+			stream.peek()
+		);
+	}
+
+	// Unknown/unexpected token
+	throw ParserException(
+		"Unexpected token '" + std::string( stream.peek().getLexeme() ) + "' at",
+		getSource(),
+		stream.peek()
+	);
+}
+
+
+// End switch expression related methods
+
 ExprPtr Parser::term()
 {
 	// VARIABLE
@@ -436,6 +529,71 @@ ExprPtr Parser::term()
 					.grouping = std::move(expression)
 				}
 			}
+		);
+	}
+
+	// SWITCH EXPR (?)
+	if (stream.match(Token::TokenType::SWITCH))
+	{
+		// TODO: Implement the switch expression
+		//			We have discovered that these switch expressions
+		//			need to have a greater precedence than mostly
+		//			everything because it must be deduced first,
+		//			an example is assignment: it wouldn't make sense
+		//			to try to assign the switch expression itself to
+		//			a variable, we will instead need something that is
+		//			already in tree form (switch expression needs to be
+		//			evaluated first)
+
+		// The switch expression selects code to run 
+		// according to the value of an expression.
+		if (stream.match(Token::TokenType::LEFT_PAREN))
+		{
+			// Get the selector expression
+			ExprPtr selector = parseExpression();
+
+			if (stream.match(Token::TokenType::RIGHT_PAREN))
+			{
+				if (stream.match(Token::TokenType::LEFT_BRACE))
+				{
+					std::vector<CaseArm> caseArms;
+					while (!stream.isAtEnd() && !stream.match(Token::TokenType::RIGHT_BRACE))
+					{
+						// Parse each case and add it to the caseArms vector
+						caseArms.push_back( parseCase() );
+					}
+
+					if (stream.match(Token::TokenType::SEMICOLON))
+					{
+						return std::make_unique<Expr>(
+							Expr {
+								.node = SwitchExpr {
+									.selector = std::move( selector ),
+									.arms = std::move( caseArms )
+								}
+							}
+						);
+					}
+
+					throw ParserException(
+						"Missing semicolon at",
+						getSource(),
+						stream.peek()
+					);
+				}
+			}
+
+			throw ParserException(
+				"Expected ')', got '" + std::string(stream.peek().getLexeme()) + "' at",
+				getSource(),
+				stream.peek()
+			);
+		}
+
+		throw ParserException(
+			"Malformed switch selector at",
+			getSource(),
+			stream.peek()
 		);
 	}
 

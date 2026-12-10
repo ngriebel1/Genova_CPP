@@ -5,22 +5,28 @@
 #include <string>
 #include <iostream>
 
+#include "..\Semantics\Scope.h"
+#include "..\Scanner\Location.h"
 #include "..\Scanner\Token.h"
 #include "ParserException.h"
 #include "Parser.h"
 #include "Expr.h"
 #include "Stmt.h"
-#include "../Semantics/Scope.h"
 
 // Some colors for use in the exception handler
 // Note: (ANSI - Portable)
 constexpr const char* red = "\033[38;2;220;90;90m";
 constexpr const char* reset = "\033[0m";
 
+// Forward declarations
+bool isTypeOrModifier( const Token& );
+bool isType( const Token& );
+bool isModifier( const Token& );
+
 std::vector<StmtPtr> Parser::parse()
 {
 	// The statement list
-	std::vector<StmtPtr> statementList {};
+	std::vector<StmtPtr> statementList { };
 
 	while (!stream.isAtEnd())
 	{
@@ -29,16 +35,16 @@ std::vector<StmtPtr> Parser::parse()
 			// Get all statements in the source string)
 			statementList.push_back( parseStatement() );
 		}
-		catch (const ParserException &e)
+		catch (const ParserException& e)
 		{
-			std::cerr << red <<  "[Error]";
+			std::cerr << red << "[Error]";
 			std::cout << reset << ": ";
 			std::cerr << e.what() << "\n";
 			setExceptionOccurred();
 
 			// Recover the parser so it continues 
 			// displaying error diagnostics and doesn't derail 
-			while (!stream.isAtEnd() && !stream.match(Token::TokenType::SEMICOLON))
+			while (!stream.isAtEnd() && !stream.match( Token::TokenType::SEMICOLON ))
 			{
 				stream.advance();
 			}
@@ -51,45 +57,98 @@ std::vector<StmtPtr> Parser::parse()
 
 StmtPtr Parser::parseStatement()
 {
-	// Block statement
-	if (stream.match( Token::TokenType::LEFT_BRACE ))
+	// Declaration statement
+	if (isTypeOrModifier( stream.peek() ))
 	{
-		return parseBlockStmt();
+		// Return the StmtPtr-wrapped DeclarationStmt
+		return parseDeclarationStmt();
 	}
 
-	// Return statement
-	if (stream.match(Token::TokenType::RETURN))
+	switch (stream.peek().getType())
 	{
-		return parseReturnStmt();
+		// Increment/Decrement statement
+		case Token::TokenType::PLUS_PLUS:
+		case Token::TokenType::MINUS_MINUS:
+		{
+			return parseExpressionStmt();
+		}
+
+		// Block statement
+		case Token::TokenType::LEFT_BRACE:
+		{
+			stream.advance();
+			return parseBlockStmt();
+		}
+		// Return statement
+		case Token::TokenType::RETURN:
+		{
+			stream.advance();
+			return parseReturnStmt();
+		}
+		// Assignment statement
+		case Token::TokenType::IDENTIFIER:
+		case Token::TokenType::STAR:
+		{
+			// Does not initially consume IDENTIFIER or STAR
+			return parseAssignmentStmt();
+		}
+		// If statement
+		case Token::TokenType::IF:
+		{
+			stream.advance();
+			return parseIfStmt();
+		}
+		// While statement
+		case Token::TokenType::WHILE:
+		{
+			stream.advance();
+			return parseWhileStmt();
+		}
+		// For statement
+		case Token::TokenType::FOR:
+		{
+			stream.advance();
+			return parseForStmt();
+		}
+
+		// Yield statement
+		case Token::TokenType::YIELD:
+		{
+			stream.advance();
+			return parseYieldStmt();
+
+		}
+
+		// Unknown/unexpected token
+		default:
+			throw ParserException(
+				"Unknown or unexpected token '" + std::string( stream.peek().getLexeme() ) + "' at",
+				getSource(),
+				stream.peek()
+			);
+	}
+}
+
+StmtPtr Parser::parseExpressionStmt()
+{
+	// Get the expression (right now only unary increment/decrement)
+	ExprPtr expression = parseExpression();
+
+	// Make sure we have a trailing semicolon
+	if (stream.match( Token::TokenType::SEMICOLON ))
+	{
+		return std::make_unique<Stmt>(
+			Stmt {
+				.node = ExpressionStmt {
+					.expression = std::move( expression )
+				}
+			}
+		);
 	}
 
-	// Assignment statement
-	if (stream.check(Token::TokenType::IDENTIFIER)
-		|| stream.check(Token::TokenType::STAR))
-	{
-		return parseAssignmentStmt();
-	}
-
-	// If statement
-	if (stream.match(Token::TokenType::IF))
-	{
-		return parseIfStmt();
-	}
-
-	// While statement
-	if (stream.match(Token::TokenType::WHILE))
-	{
-		return parseWhileStmt();
-	}
-
-	if (stream.match(Token::TokenType::FOR))
-	{
-		return parseForStmt();
-	}
-
-	// Unexpected token discovered
+	// Missing semicolon
 	throw ParserException(
-		"Unexpected token, '" + std::string( stream.peek().getLexeme()) + "' at",
+		"Expected semicolon in expression statement, got '" + std::string( stream.peek().getLexeme() ) + "' at",
 		getSource(),
 		stream.peek()
 	);
@@ -101,20 +160,30 @@ StmtPtr Parser::parseStatement()
 /// @author Nicholas J. Griebel
 StmtPtr Parser::parseBlockStmt()
 {
-	std::vector<StmtPtr> statementList {};
+	// Wrap the BlockStmt in a unique Stmt pointer
+	return std::make_unique<Stmt>(
+		Stmt {
+			.node = parseBlock()
+		}
+	);
+}
+
+BlockStmt Parser::parseBlock()
+{
+	std::vector<StmtPtr> statementList { };
 
 	// Get the starting brace token for exception diagnostics
 	const Token blockStart = stream.previous();
 
 	// Get all statements contained in the block until
 	// we reach the terminating brace or the end of the source string
-	while (!stream.match(Token::TokenType::RIGHT_BRACE))
+	while (!stream.match( Token::TokenType::RIGHT_BRACE ))
 	{
 		// Reached end of source string without a terminating brace
 		if (stream.isAtEnd())
 		{
 			throw ParserException(
-				"Unterminated block starting at",
+				"Unterminated block at",
 				getSource(),
 				blockStart
 			);
@@ -123,12 +192,32 @@ StmtPtr Parser::parseBlockStmt()
 		statementList.push_back( parseStatement() );
 	}
 
-	return std::make_unique<Stmt>(
-		Stmt {
-			.node = BlockStmt {
-				.stmtList = std::move(statementList)
+	// Return the block statement
+	return BlockStmt {
+		.stmtList = std::move( statementList )
+	};
+}
+
+StmtPtr Parser::parseYieldStmt()
+{
+	ExprPtr EXPRESSION = parseExpression();
+
+	if (stream.match( Token::TokenType::SEMICOLON ))
+	{
+		return std::make_unique<Stmt>(
+			Stmt {
+				.node = YieldStmt {
+					.expression = std::move( EXPRESSION )
+				}
 			}
-		}
+		);
+	}
+
+	// Missing semicolon
+	throw ParserException(
+		"Missing semicolon at",
+		getSource(),
+		stream.peek()
 	);
 }
 
@@ -137,9 +226,13 @@ StmtPtr Parser::parseAssignmentStmt()
 	const Token stmtStart = stream.peek();
 
 	// Reuse our assignment expression parser
-	const ExprPtr assignmentExpr = assignment();
+	ExprPtr assignmentExpr = assignment();
 
-	if (stream.match(Token::TokenType::SEMICOLON))
+	// NOTE: the make_unique return uses a different construction
+	//			style than most of the other statement parsers because
+	//			we reuse Expr's assignment() method to get our assignment. 
+	//			that then becomes part of the AssignmentStmt explicitly.
+	if (stream.match( Token::TokenType::SEMICOLON ))
 	{
 		// Make sure our assignment expression is not null
 		if (assignmentExpr != nullptr)
@@ -151,13 +244,31 @@ StmtPtr Parser::parseAssignmentStmt()
 					Stmt {
 						.node = AssignmentStmt {
 							.assignment = std::move(
-								std::get<AssignmentExpr>( assignmentExpr->node )
+								std::get<AssignmentExpr>(
+									assignmentExpr->node
+								)
 							)
 						}
 					}
 				);
 			}
 
+			if (const UnaryExpr* unary = std::get_if<UnaryExpr>( &assignmentExpr->node );
+				unary != nullptr
+				&& unary->fixity == UnaryFixity::POSTFIX
+				&& (unary->unaryOp.getType() == Token::TokenType::PLUS_PLUS
+					 || unary->unaryOp.getType() == Token::TokenType::MINUS_MINUS))
+			{
+				return std::make_unique<Stmt>(
+					Stmt {
+						.node = ExpressionStmt {
+							.expression = std::move( assignmentExpr )
+						}
+					}
+				);
+			}
+
+			// Expression other than assignment used
 			throw ParserException(
 				"Unexpected expression in assignment statement at",
 				getSource(),
@@ -165,6 +276,7 @@ StmtPtr Parser::parseAssignmentStmt()
 			);
 		}
 
+		// No expression in assignment
 		throw ParserException(
 			"Expected expression in assignment statement, got nullptr at",
 			getSource(),
@@ -241,11 +353,11 @@ StmtPtr Parser::parseWhileStmt()
 {
 	const Token& start = stream.previous();
 
-	if (stream.match(Token::TokenType::LEFT_PAREN))
+	if (stream.match( Token::TokenType::LEFT_PAREN ))
 	{
 		ExprPtr condition = parseExpression();
 
-		if (stream.match(Token::TokenType::RIGHT_PAREN))
+		if (stream.match( Token::TokenType::RIGHT_PAREN ))
 		{
 			return std::make_unique<Stmt>(
 				Stmt {
@@ -275,7 +387,39 @@ StmtPtr Parser::parseWhileStmt()
 	);
 }
 
-bool isTypeOrModifier(const Token &token)
+bool isType( const Token& token )
+{
+	// Note: We will need a way to check against user defined types
+	// (perhaps not in this pass, however. )
+
+	return token.getType() == Token::TokenType::BOOL
+		|| token.getType() == Token::TokenType::INT
+		|| token.getType() == Token::TokenType::LONG
+		|| token.getType() == Token::TokenType::FLOAT
+		|| token.getType() == Token::TokenType::DOUBLE
+		|| token.getType() == Token::TokenType::CHAR
+		|| token.getType() == Token::TokenType::STRING
+		|| token.getType() == Token::TokenType::VOID
+		|| token.getType() == Token::TokenType::AUTO
+		|| token.getType() == Token::TokenType::OBJECT
+		|| token.getType() == Token::TokenType::STRUCT
+		|| token.getType() == Token::TokenType::ENUM;
+}
+
+/// @brief Check whether a given token's TokenType is a modifier<br>
+/// @param token (const Token &) The token to check<br>
+/// @return bool representing truth of isModifier
+bool isModifier( const Token& token )
+{
+	return token.getType() == Token::TokenType::CONST
+		|| token.getType() == Token::TokenType::STATIC
+		|| token.getType() == Token::TokenType::DYNAMIC;
+}
+
+/// @brief Check whether a given token's TokenType is a type or a modifier<br>
+/// @param token (const Token &) The token to check<br>
+/// @return bool representing truth of isTypeOrModifier
+bool isTypeOrModifier( const Token& token )
 {
 	// /* When the custom type list is implemented, include me here */
 	//
@@ -293,7 +437,7 @@ bool isTypeOrModifier(const Token &token)
 	//			less comparisons
 	return (
 		   token.getType() == Token::TokenType::CONST
-        || token.getType() == Token::TokenType::STATIC
+		|| token.getType() == Token::TokenType::STATIC
 		|| token.getType() == Token::TokenType::DYNAMIC
 		|| token.getType() == Token::TokenType::BOOL
 		|| token.getType() == Token::TokenType::INT
@@ -310,26 +454,309 @@ bool isTypeOrModifier(const Token &token)
 	);
 }
 
-// TODO: Implement declaration statements
+FunctionDeclarationTail Parser::parseFunctionDeclarationTail()
+{
+	std::vector<Variable> variables;
+	
+	while (!stream.isAtEnd())
+	{
+		std::vector<Token> MODIFIERS {};
+		
+		// Empty parameter list?
+		if (stream.match(Token::TokenType::RIGHT_PAREN))
+		{
+			break;
+		}
+
+		// Get our modifiers (if they exist)
+		while (isModifier( stream.peek() ))
+		{
+			MODIFIERS.push_back( stream.get() );
+		}
+
+		// Get the type of the parameter
+		if (isType(stream.peek()))
+		{
+			const Token& TYPE = stream.get();
+
+			std::size_t PTRDEPTH = 0;
+
+			// Get our pointer depth (if it exists)
+			while (!stream.isAtEnd() && stream.match( Token::TokenType::STAR ))
+			{
+				++PTRDEPTH;
+			}
+
+			Type variableType = {
+				.modifiers = MODIFIERS,
+				.type = TYPE,
+				.ptrDepth = PTRDEPTH
+			};
+
+			if (stream.match(Token::TokenType::IDENTIFIER))
+			{
+
+				// Set our parameter's name
+				std::string_view NAME = stream.previous().getLexeme();
+				Location LOCATION = Location( stream.previous().getLocation() );
+
+				ExprPtr DEFAULTVALUE = nullptr;
+
+				// Get the variable's default value (if it exists)
+				if (stream.match(Token::TokenType::EQUAL))
+				{
+					DEFAULTVALUE = parseExpression();
+				}
+				else
+				{
+					DEFAULTVALUE = nullptr;
+				}
+
+				variables.emplace_back(
+					Variable {
+						.type = variableType,
+						.name = NAME.data(),
+						.location = LOCATION,
+						.defaultValue = std::move( DEFAULTVALUE )
+					}
+				);
+
+				// End of the parameter list?
+				if (stream.match(Token::TokenType::RIGHT_PAREN))
+				{
+					break;
+				}
+				
+				// Another parameter coming?
+				if (!stream.match(Token::TokenType::COMMA))
+				{
+					// Missing comma in param list
+					throw ParserException(
+						"Missing separator in parameter list at",
+						getSource(),
+						stream.peek()
+					);
+				}
+			}
+			else
+			{
+				// Invalid token used as identifier
+				throw ParserException(
+					"Invalid identifier used in function parameter list at",
+					getSource(),
+					stream.peek()
+				);
+			}
+			
+
+		}
+		else
+		{
+			// Invalid type used in param list
+			throw ParserException(
+				"Invalid type used in function parameter list at",
+				getSource(),
+				stream.peek()
+			);
+		}
+	}
+
+	// We have our parameter list, now we need our block
+
+	// Get conventional brace-enclosed block
+	if (stream.match(Token::TokenType::LEFT_BRACE))
+	{
+		return FunctionDeclarationTail {
+			.parameters = std::move( variables ),
+			.body = parseBlock()
+		};
+	}
+
+	// Get the single-line expression block
+	if (stream.match(Token::TokenType::ARROW_EQUAL))
+	{
+		// Get the expression body
+		ExprPtr exprBody = parseExpression();
+
+		// Make sure it's terminated with a semicolon
+		if (stream.match(Token::TokenType::SEMICOLON))
+		{
+			return FunctionDeclarationTail {
+				.parameters = std::move( variables ),
+				.body = std::move( exprBody )
+			};
+		}
+
+		// Missing semicolon after expression body
+		throw ParserException(
+			"Missing semicolon after function expression body at",
+			getSource(),
+			stream.peek()
+		);
+	}
+	
+	// Malformed function body in declaration statement
+	throw ParserException(
+		"Malformed function body in declaration statement at",
+		getSource(),
+		stream.peek()
+	);
+}
+
+VariableDeclarationTail Parser::parseVariableDeclarationTail()
+{
+	if (!stream.check(Token::TokenType::SEMICOLON))
+	{	
+			return VariableDeclarationTail {
+				.initializer = std::move( parseExpression() )
+			};
+	}
+
+	// Missing initializer value in declaration statement
+	// that specifies it has an initializer (int x = __), 
+	// where __ is missing.
+	throw ParserException(
+		"Missing initializer literal in variable declaration statement at",
+		getSource(),
+		stream.peek()
+	);
+}
 
 StmtPtr Parser::parseDeclarationStmt()
 {
-	return StmtPtr();
+	const Token &start = stream.peek();
+	DeclarationStmt stmt = parseDeclaration();
+
+	// If we're a variable declaration statement, consume the
+	// trailing semicolon (since it wasnt used for a For statement)
+	if (std::holds_alternative<VariableDeclarationTail>(stmt.tail))
+	{
+		if (stream.match( Token::TokenType::SEMICOLON ))
+		{
+			return std::make_unique<Stmt>(
+				Stmt {
+					.node = std::move( stmt )
+				}
+			);
+		}
+
+		throw ParserException(
+			"Expected semicolon in variable declaration statement, got '"
+				+ std::string(stream.peek().getLexeme()) + "' instead at",
+			getSource(),
+			stream.peek()
+		);
+	}
+	
+	if (std::holds_alternative<FunctionDeclarationTail>(stmt.tail))
+	{
+		return std::make_unique<Stmt>(
+			Stmt {
+				.node = std::move( stmt )
+			}
+		);
+	}
+	
+	throw ParserException(
+		"Unexpected syntax used in declaration statement at",
+		getSource(),
+		start,
+		stream.peek()
+	);
 }
 
-FunctionDeclarationStmt Parser::parseFunctionDeclarationStmt()
+DeclarationStmt Parser::parseDeclaration()
 {
-	// TODO: Implement
-	return FunctionDeclarationStmt();
-}
+	std::vector<Token> MODIFIERS { };
 
-VariableDeclarationStmt Parser::parseVariableDeclarationStmt()
-{
-	return VariableDeclarationStmt();
+	// Get modifiers
+	while (isModifier( stream.peek() ))
+	{
+		// Push the modifier to the vector
+		MODIFIERS.push_back( stream.get() );
+	}
 
-	// Implementation note: Do not consume the trailing semicolon
-	//	instead leave it so that either parseForStmt or parseDeclarationStmt
-	//	can consume it 
+	// Make sure we're at a type
+	if (isType( stream.peek() ))
+	{
+		Token TYPE = stream.get();
+
+		// Check and get ptr depth
+		std::size_t PTRDEPTH = 0;
+
+		while (!stream.isAtEnd() && stream.match(Token::TokenType::STAR))
+		{
+			++PTRDEPTH;
+		}
+
+		// Get the name of the declaration
+		if (stream.match(Token::TokenType::IDENTIFIER))
+		{
+			Token NAME = stream.previous();
+
+			// Function declaration?
+			if (stream.match(Token::TokenType::LEFT_PAREN))
+			{
+				// Return a DeclarationStmt as a function declaration
+				return DeclarationStmt {
+					.modifiers = MODIFIERS,
+					.type = TYPE,
+					.ptrDepth = PTRDEPTH,
+					.name = NAME,
+					.tail = parseFunctionDeclarationTail() // Get the tail inline (avoids using a temporary)
+				};
+			}
+
+			// Variable declaration?
+			if (stream.match(Token::TokenType::EQUAL))
+			{
+				// Return a DeclarationStmt as a variable declaration
+				// NOTE: Trailing semicolon is not consumed here to maintain 
+				//			compatibility with the way that parseForStmt works.
+				return DeclarationStmt {
+					.modifiers = MODIFIERS,
+					.type = TYPE,
+					.ptrDepth = PTRDEPTH,
+					.name = NAME,
+					.tail = parseVariableDeclarationTail() // Get the tail inline (avoids using a temporary)
+				};
+			}
+
+			// Variable declaration with no initializer?
+			if (stream.check(Token::TokenType::SEMICOLON))
+			{
+				// Return a declaration statement with a null VariableDeclarationTail initializer
+				return DeclarationStmt {
+					.modifiers = MODIFIERS,
+					.type = TYPE,
+					.ptrDepth = PTRDEPTH,
+					.name = NAME,
+					.tail = VariableDeclarationTail { .initializer = nullptr }
+				};
+			}
+
+			// Unexpected token
+			throw ParserException(
+				"Unexpected token '" + std::string(stream.peek().getLexeme()) + "' in declaration statement at",
+				getSource(),
+				stream.peek()
+			);
+		}
+
+		// We didn't get an identifier
+		throw ParserException(
+			"Expected an identifier in declaration statement, got '" + std::string( stream.peek().getLexeme() ) + "' at",
+			getSource(),
+			stream.peek()
+		);
+	}
+
+	// We didn't get an expected type
+	throw ParserException(
+		"Unexpected/invalid type '" + std::string( stream.peek().getLexeme() ) + "' in declaration statement at",
+		getSource(),
+		stream.peek()
+	);
 }
 
 StmtPtr Parser::parseForStmt()
@@ -348,7 +775,38 @@ StmtPtr Parser::parseForStmt()
 		}
 		else if (isTypeOrModifier( stream.peek() ))
 		{
-			initializer = parseVariableDeclarationStmt();
+			DeclarationStmt declarationStmt = parseDeclaration();
+
+			// Check if the declaration is a variable declaration
+			if (std::holds_alternative<VariableDeclarationTail>( declarationStmt.tail ))
+			{
+				// Check if we actually have a variable declaration initializer
+				if (const auto * variableTail =
+					std::get_if<VariableDeclarationTail>(&declarationStmt.tail);
+					variableTail && !variableTail->initializer)
+				{
+					// No variable declaration initializer -- throw exception
+					throw ParserException(
+						"Missing variable declaration initializer in for header at",
+						getSource(),
+						start,
+						stream.peek()
+					);
+				}
+
+				// Set the initializer to the variable declaration statement
+				initializer = std::move( declarationStmt );
+			}
+			else
+			{
+				// Function declarations not valid as initializers
+				throw ParserException(
+					"Function declarations are invalid in for loops",
+					getSource(),
+					start,
+					stream.peek()
+				);
+			}
 		}
 		else
 		{
@@ -356,7 +814,7 @@ StmtPtr Parser::parseForStmt()
 			initializer = parseExpression();
 		}
 
-		if (stream.match(Token::TokenType::SEMICOLON))
+		if (stream.match( Token::TokenType::SEMICOLON ))
 		{
 			// Check if the condition is empty or not
 			ExprPtr condition;
@@ -441,7 +899,7 @@ StmtPtr Parser::parseReturnStmt()
 	const Token& start = stream.previous();
 
 	// Empty return
-	if (stream.match(Token::TokenType::SEMICOLON))
+	if (stream.match( Token::TokenType::SEMICOLON ))
 	{
 		return std::make_unique<Stmt>(
 			Stmt {
@@ -454,11 +912,11 @@ StmtPtr Parser::parseReturnStmt()
 
 	ExprPtr expression = parseExpression();
 
-	if (!stream.match(Token::TokenType::SEMICOLON))
+	if (!stream.match( Token::TokenType::SEMICOLON ))
 	{
 		throw ParserException(
 			stream.isAtEnd()
-				? "Missing ';' in return statement at " + std::string(start.getLexeme())
+				? "Missing ';' in return statement at " + std::string( start.getLexeme() )
 				: "Expected ';', but got '" + std::string( stream.peek().getLexeme() ) + "' at",
 			getSource(),
 			stream.isAtEnd()
@@ -471,7 +929,7 @@ StmtPtr Parser::parseReturnStmt()
 	return std::make_unique<Stmt>(
 		Stmt {
 			.node = ReturnStmt {
-				.expression = std::move(expression)
+				.expression = std::move( expression )
 			}
 		}
 	);

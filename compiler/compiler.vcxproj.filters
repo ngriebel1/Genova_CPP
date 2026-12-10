@@ -27,6 +27,9 @@
     <Filter Include="Header Files\Semantics">
       <UniqueIdentifier>{1183c14d-73fd-4f66-9c55-3382a26e9bd7}</UniqueIdentifier>
     </Filter>
+    <Filter Include="Header Files\Scanner">
+      <UniqueIdentifier>{4abc084e-67a7-47fc-a6ce-1a70836e0573}</UniqueIdentifier>
+    </Filter>
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="Scanner\Scanner.cpp">
@@ -61,21 +64,6 @@
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
-    <ClInclude Include="Scanner\Location.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="Scanner\Scanner.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="Scanner\ScannerException.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="Scanner\SourceReader.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="Scanner\Token.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
     <ClInclude Include="Parser\ParserException.h">
       <Filter>Header Files\Parser</Filter>
     </ClInclude>
@@ -96,6 +84,21 @@
     </ClInclude>
     <ClInclude Include="Semantics\Scope.h">
       <Filter>Header Files\Semantics</Filter>
+    </ClInclude>
+    <ClInclude Include="Scanner\Token.h">
+      <Filter>Header Files\Scanner</Filter>
+    </ClInclude>
+    <ClInclude Include="Scanner\Location.h">
+      <Filter>Header Files\Scanner</Filter>
+    </ClInclude>
+    <ClInclude Include="Scanner\Scanner.h">
+      <Filter>Header Files\Scanner</Filter>
+    </ClInclude>
+    <ClInclude Include="Scanner\ScannerException.h">
+      <Filter>Header Files\Scanner</Filter>
+    </ClInclude>
+    <ClInclude Include="Scanner\SourceReader.h">
+      <Filter>Header Files\Scanner</Filter>
     </ClInclude>
   </ItemGroup>
   <ItemGroup>

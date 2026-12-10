@@ -31,20 +31,28 @@ class Parser
 	[[nodiscard]] ExprPtr addition();			// +, -
 	[[nodiscard]] ExprPtr factor();				// *, /, %
 	[[nodiscard]] ExprPtr unary();				// +, -, *, &, ++, --
-	[[nodiscard]] ExprPtr term();				// Identifiers, Literals, ( Expr* ) groupings
+	[[nodiscard]] ExprPtr term();				// Identifiers, Literals, ( Expr* ) groupings and switch expressions
+
+	// Switch Expression methods (belongs to expressions)
+	[[nodiscard]] CaseArm parseCase();
+
 
 	// Expression parser
 	[[nodiscard]] ExprPtr parseExpression();
 
 	// Statement methods
+	[[nodiscard]] StmtPtr parseExpressionStmt();
 	[[nodiscard]] StmtPtr parseBlockStmt();
+	[[nodiscard]] BlockStmt parseBlock();
 	[[nodiscard]] StmtPtr parseReturnStmt();
+	[[nodiscard]] StmtPtr parseYieldStmt();
 	[[nodiscard]] StmtPtr parseAssignmentStmt();
 	[[nodiscard]] StmtPtr parseIfStmt();
 	[[nodiscard]] StmtPtr parseWhileStmt();
 	[[nodiscard]] StmtPtr parseDeclarationStmt();
-	[[nodiscard]] VariableDeclarationStmt parseVariableDeclarationStmt();
-	[[nodiscard]] FunctionDeclarationStmt parseFunctionDeclarationStmt();
+	[[nodiscard]] DeclarationStmt parseDeclaration();
+	[[nodiscard]] FunctionDeclarationTail parseFunctionDeclarationTail();
+	[[nodiscard]] VariableDeclarationTail parseVariableDeclarationTail();
 	[[nodiscard]] StmtPtr parseForStmt();
 
 	// Statement parser
@@ -57,7 +65,9 @@ class Parser
 	}
 
 	public:
-		// Primary constructor - Needs: vector<Token> tokenList, string &sourceString
+		/// @brief Primary Parser object constructor<br>
+		/// @param TOKENLIST const std::vector<Token> &TOKENLIST
+		/// @param SOURCE const std::string &SOURCE
 		[[nodiscard]] Parser(const std::vector<Token> &TOKENLIST, const std::string &SOURCE)
 			: stream(TOKENLIST, SOURCE), source(SOURCE)
 		{

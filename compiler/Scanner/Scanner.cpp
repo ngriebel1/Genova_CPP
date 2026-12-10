@@ -740,6 +740,18 @@ std::vector<Token> Scanner::scanLine()
 
 					break;
 				}
+				
+				// '^^' Token
+				if (reader.peek() == '^')
+				{
+					reader.advance();
+
+					type = Token::TokenType::CARET_CARET;
+					lexeme = RAW_LEXEME;
+					literal = std::monostate {};
+
+					break;
+				}
 
 				// '^' Token
 				type = Token::TokenType::CARET;
@@ -1010,15 +1022,23 @@ std::vector<Token> Scanner::scanLine()
 						tokenStart.getIndex(),
 						reader.getCurrentIndex() - tokenStart.getIndex()
 					);
+
+					// set literal to monostate (nothing)
 					literal = std::monostate {};
 
+					// Check string against our reserved words map
 					if (const auto it = Token::RESERVED_WORDS.find( identifier );
 						it != Token::RESERVED_WORDS.end())
 					{
+						// If a find, set it as our type and we're done
+						// using second value of our keyword map, which is
+						// of (std::string, Token::TokenType)
 						type = it->second;
 						break;
 					}
 
+					// If not a find, we're an identifier
+					// Set our type to identifier and we're done
 					type = Token::TokenType::IDENTIFIER;
 					break;
 				}

@@ -172,6 +172,9 @@ TreeLayout layoutNode(const std::string& label, const std::vector<TreeLayout>& c
 TreeLayout layoutBinary(const std::string& label, const Expr& leftExpression, const Expr& rightExpression);
 TreeLayout layout(const Expr& expression);
 TreeLayout layout(const Stmt& statement);
+TreeLayout layout(const DeclarationStmt& declaration);
+TreeLayout layout(const VariableDeclarationTail& tail);
+TreeLayout layout(const FunctionDeclarationTail& tail);
 
 TreeLayout layoutChild(const ExprPtr& expression, const std::string& nullLabel = "<null>")
 {
@@ -181,6 +184,53 @@ TreeLayout layoutChild(const ExprPtr& expression, const std::string& nullLabel =
 TreeLayout layoutChild(const StmtPtr& statement)
 {
 	return statement ? layout(*statement) : layoutNode("<null>", {});
+}
+
+TreeLayout layout(const DeclarationStmt& declaration)
+{
+	std::vector<TreeLayout> children;
+	if (!declaration.modifiers.empty())
+	{
+		std::string modifiers = "Modifiers:";
+		for (const Token& modifier : declaration.modifiers)
+			modifiers += " " + std::string(modifier.getLexeme());
+		children.push_back(layoutNode(modifiers, {}));
+	}
+	children.push_back(layoutNode("Type: " + std::string(declaration.type.getLexeme())
+		+ std::string(declaration.ptrDepth, '*'), {}));
+	children.push_back(layoutNode("Name: " + std::string(declaration.name.getLexeme()), {}));
+	children.push_back(std::visit([](const auto& tail) -> TreeLayout
+	{
+		return layout(tail);
+	}, declaration.tail));
+
+	return layoutNode("DeclarationStatement", children);
+}
+
+TreeLayout layout(const VariableDeclarationTail& tail)
+{
+	if (!tail.initializer)
+		return layoutNode("VariableDeclarationTail", {});
+	return layoutNode("VariableDeclarationTail", {
+		layoutNode("Initializer", { layoutChild(tail.initializer) })
+	});
+}
+
+TreeLayout layout(const FunctionDeclarationTail& tail)
+{
+	return std::visit([](const auto& body) -> TreeLayout
+	{
+		using Body = std::decay_t<decltype(body)>;
+		if constexpr (std::is_same_v<Body, BlockStmt>)
+		{
+			std::vector<TreeLayout> statements;
+			for (const StmtPtr& statement : body.stmtList)
+				statements.push_back(layoutChild(statement));
+			return layoutNode("FunctionBlockBody", statements);
+		}
+		else
+			return layoutNode("FunctionExpressionBody", { layoutChild(body) });
+	}, tail.body);
 }
 
 TreeLayout layoutBinary(const std::string& label, const Expr& leftExpression, const Expr& rightExpression)
@@ -228,7 +278,19 @@ TreeLayout layout(const Stmt& statement)
 	return std::visit([](const auto& node) -> TreeLayout
 	{
 		using Node = std::decay_t<decltype(node)>;
-		if constexpr (std::is_same_v<Node, BlockStmt>)
+		if constexpr (std::is_same_v<Node, YieldStmt>)
+		{
+			if (!node.expression)
+				return layoutNode("YieldStatement", {});
+			return layoutNode("YieldStatement", { layout(*node.expression) });
+		}
+		else if constexpr (std::is_same_v<Node, ExpressionStmt>)
+		{
+			if (!node.expression)
+				return layoutNode("ExpressionStatement", {});
+			return layoutNode("ExpressionStatement", { layout(*node.expression) });
+		}
+		else if constexpr (std::is_same_v<Node, BlockStmt>)
 		{
 			std::vector<TreeLayout> children;
 			children.reserve(node.stmtList.size());
@@ -268,9 +330,7 @@ TreeLayout layout(const Stmt& statement)
 				else if constexpr (std::is_same_v<Initializer, ExprPtr>)
 					return layoutNode("Initializer", { layoutChild(value) });
 				else
-					return layoutNode("Initializer", {
-						layoutNode("VariableDeclarationStatement", {})
-					});
+					return layoutNode("Initializer", { layout(value) });
 			}, node.initializer);
 
 			return layoutNode("ForStatement", {
@@ -287,10 +347,8 @@ TreeLayout layout(const Stmt& statement)
 					layoutChild(node.assignment.expression)
 				})
 			});
-		else if constexpr (std::is_same_v<Node, VariableDeclarationStmt>)
-			return layoutNode("VariableDeclarationStatement", {});
 		else
-			return layoutNode("FunctionDeclarationStatement", {});
+			return layout(node);
 	}, statement.node);
 }
 
@@ -350,9 +408,38 @@ TreeLayout layout(const Expr& expression)
 		{
 			return layoutBinary(std::string(node.bitwiseOp.getLexeme()), *node.lhs, *node.rhs);
 		}
-		else
+		else if constexpr (std::is_same_v<Node, BinaryExpr>)
 		{
 			return layoutBinary(std::string(node.op.getLexeme()), *node.left, *node.right);
+		}
+		else
+		{
+			std::vector<TreeLayout> children;
+			children.push_back(layoutNode("Selector", { layoutChild(node.selector) }));
+
+			for (const CaseArm& arm : node.arms)
+			{
+				std::vector<TreeLayout> armChildren;
+				armChildren.push_back(layoutNode("Case", { layoutChild(arm.label) }));
+
+				armChildren.push_back(std::visit([](const auto& body) -> TreeLayout
+				{
+					using Body = std::decay_t<decltype(body)>;
+					if constexpr (std::is_same_v<Body, ExprPtr>)
+						return layoutNode("Result", { layoutChild(body) });
+					else
+					{
+						std::vector<TreeLayout> statements;
+						for (const StmtPtr& statement : body.statements)
+							statements.push_back(layoutChild(statement));
+						return layoutNode("Block", statements);
+					}
+				}, arm.body));
+
+				children.push_back(layoutNode("Arm", armChildren));
+			}
+
+			return layoutNode("SwitchExpression", children);
 		}
 	}, expression.node);
 }

@@ -10,11 +10,12 @@
 
 #include "..\Scanner\Location.h"
 #include "..\Scanner\Token.h"
+#include "..\Parser\Expr.h"
 
 struct Type
 {
-	std::vector<Token::TokenType> modifiers;
-	Token::TokenType type;
+	std::vector<Token> modifiers;
+	Token type;
 	std::size_t ptrDepth = 0;
 };
 
@@ -23,6 +24,7 @@ struct Variable
 	Type type;
 	std::string name;
 	Location location;
+	ExprPtr defaultValue;	// Default value literal
 };
 
 struct Function
@@ -45,7 +47,7 @@ class Scope
 		Scope(Scope* PARENT = nullptr) 
 			: parent(PARENT) {}
 
-		bool declare(const Variable &VARIABLE);
+		bool declare(Variable&& VARIABLE);
 		const Variable* lookupLocal( const std::string& name ) const;
 		const Variable* lookup( const std::string& name ) const;
 };

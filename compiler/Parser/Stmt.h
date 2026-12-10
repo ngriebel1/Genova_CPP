@@ -1,15 +1,17 @@
 #ifndef STMT_H_
 #define STMT_H_
 
-#include <memory>
 #include <variant>
 #include <vector>
 
 #include "Expr.h"
+#include "..\Scanner\Token.h"
+#include "..\Semantics\Scope.h"
 
-struct Stmt;
-
-using StmtPtr = std::unique_ptr<Stmt>;
+struct ExpressionStmt
+{
+	ExprPtr expression;
+};
 
 struct IfStmt
 {
@@ -40,14 +42,30 @@ struct AssignmentStmt
 	AssignmentExpr assignment;
 };
 
-struct VariableDeclarationStmt
+struct VariableDeclarationTail
 {
-	// Todo: Implement Variable Declaration Statement
+	ExprPtr initializer;
 };
 
-struct FunctionDeclarationStmt
+struct FunctionDeclarationTail
 {
-	// Todo: Implement function declaration statement
+	using functionBody = std::variant<BlockStmt, ExprPtr>;
+
+	std::vector<Variable> parameters;
+	functionBody body;
+};
+
+// DeclarationStmt can contain either a variable 
+// declaration or a function declaration
+struct DeclarationStmt
+{
+	using DeclarationTail = std::variant<VariableDeclarationTail, FunctionDeclarationTail>;
+
+	std::vector<Token> modifiers;
+	Token type;
+	std::size_t ptrDepth;
+	Token name;
+	DeclarationTail tail;
 };
 
 // Variant used to determine initializer type of for statement
@@ -55,7 +73,7 @@ struct FunctionDeclarationStmt
 using ForInitializer = std::variant<
 	std::monostate,			// for (; ...)
 	ExprPtr,				// for (x = 3; ...)
-	VariableDeclarationStmt	// for (int x = 3; ...)
+	DeclarationStmt			// for (int x = 3; ...)
 >;
 
 struct ForStmt
@@ -69,19 +87,27 @@ struct ForStmt
 	StmtPtr loopBody;
 };
 
+// Switch expression yield statement
+struct YieldStmt
+{
+	ExprPtr expression;
+};
+
 struct Stmt
 {
 	std::variant<
+		ExpressionStmt,
+		YieldStmt,
 		IfStmt,
 		WhileStmt,
 		ForStmt,
 		ReturnStmt,
 		BlockStmt,
 		AssignmentStmt,
-		VariableDeclarationStmt,
-		FunctionDeclarationStmt
+		VariableDeclarationTail,
+		FunctionDeclarationTail,
+		DeclarationStmt
 	> node;
 };
-
 
 #endif
